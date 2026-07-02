@@ -42,6 +42,9 @@ enum dtype {
   kFLOAT64,
   kINT64,
   kUINT64,
+  kFLOAT8_E4M3,
+  kFLOAT8_E5M2,
+  kFLOAT8_E8M0,
 };
 
 namespace minijson {
@@ -204,10 +207,12 @@ bool load_from_memory(const uint8_t *addr, const size_t nbytes,
 // warning message)
 // @param[out] err Error message buffer(can be nullptr if you don't need error
 // message)
+// @param[in] populate Whether to populate the `safetensors_t` mmap.
 //
 // @return true upon success. `err` will be filled when false.
 bool mmap_from_file(const std::string &filename, safetensors_t *st,
-                    std::string *warn, std::string *err);
+                    std::string *warn, std::string *err,
+                    bool populate = false);
 
 //
 // Load safetensors from mmaped region.
@@ -3619,6 +3624,12 @@ bool parse_dtype(const ::minijson::value &v, safetensors::dtype &dtype,
       dtype = safetensors::dtype::kFLOAT32;
     } else if ((*so) == "F64") {
       dtype = safetensors::dtype::kFLOAT64;
+    } else if ((*so) == "F8_E4M3") {
+      dtype = safetensors::dtype::kFLOAT8_E4M3;
+    } else if ((*so) == "F8_E5M2") {
+      dtype = safetensors::dtype::kFLOAT8_E5M2;
+    } else if ((*so) == "F8_E8M0") {
+      dtype = safetensors::dtype::kFLOAT8_E8M0;
     } else {
       if (err) {
         (*err) += "Unknown `dtype` string: " + *so + ".\n";
@@ -4443,7 +4454,8 @@ bool load_from_memory(const uint8_t *addr, const size_t nbytes,
 }
 
 bool mmap_from_file(const std::string &filename, safetensors_t *st,
-                    std::string *warn, std::string *err) {
+                    std::string *warn, std::string *err,
+                    bool populate) {
   if (!st) {
     return false;
   }
@@ -4459,7 +4471,7 @@ bool mmap_from_file(const std::string &filename, safetensors_t *st,
   }
 
   // TODO: prefetch, numa
-  detail::safetensors_mmap *pm = new detail::safetensors_mmap(pf);
+  detail::safetensors_mmap *pm = new detail::safetensors_mmap(pf, /*prefetch*/(populate ? (size_t)-1 : 0));
 
   bool ret = mmap_from_memory(pm->addr, pm->size, filename, st, warn, err);
 
@@ -4574,6 +4586,15 @@ size_t get_dtype_bytes(const safetensors::dtype dtype) {
     case safetensors::dtype::kUINT64:
       sz = 8;
       break;
+    case safetensors::dtype::kFLOAT8_E4M3:
+      sz = 1;
+      break;
+    case safetensors::dtype::kFLOAT8_E5M2:
+      sz = 1;
+      break;
+    case safetensors::dtype::kFLOAT8_E8M0:
+      sz = 1;
+      break;
   }
 
   return sz;
@@ -4607,6 +4628,12 @@ std::string get_dtype_str(const safetensors::dtype dtype) {
       return "I64";
     case safetensors::dtype::kUINT64:
       return "U64";
+    case safetensors::dtype::kFLOAT8_E4M3:
+      return "F8_E4M3";
+    case safetensors::dtype::kFLOAT8_E5M2:
+      return "F8_E5M2";
+    case safetensors::dtype::kFLOAT8_E8M0:
+      return "F8_E8M0";
   }
   return "???";
 }
